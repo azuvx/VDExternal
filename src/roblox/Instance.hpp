@@ -9,8 +9,7 @@ namespace RobloxInstance {
 
 bool IsValidUserPointer(uintptr_t addr);
 
-std::string ReadRobloxStringLen(uintptr_t stringAddress, size_t capLimit = 256);
-std::string ReadRobloxString(uintptr_t stringAddress);
+std::string ReadRobloxString(uintptr_t stringAddress, size_t capLimit = 256);
 std::string GetName(uintptr_t instance);
 
 std::vector<uintptr_t> GetChildren(uintptr_t parent, size_t maxCount = 1024);

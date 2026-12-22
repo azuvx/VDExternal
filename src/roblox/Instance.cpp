@@ -9,7 +9,7 @@ bool IsValidUserPointer(uintptr_t addr) {
     return addr >= 0x10000ULL && addr <= 0x7FFFFFFFFFFFULL;
 }
 
-std::string ReadRobloxStringLen(uintptr_t stringAddress, size_t capLimit) {
+std::string ReadRobloxString(uintptr_t stringAddress, size_t capLimit = 256) {
     if (!IsValidUserPointer(stringAddress)) return {};
 
     uint64_t rawLen = Read<uint64_t>(stringAddress + Offsets::Misc::StringLength);
@@ -22,17 +22,13 @@ std::string ReadRobloxStringLen(uintptr_t stringAddress, size_t capLimit) {
     return ReadString(src, length);
 }
 
-std::string ReadRobloxString(uintptr_t stringAddress) {
-    return ReadRobloxStringLen(stringAddress, 256);
-}
-
 std::string GetName(uintptr_t instance) {
     if (!IsValidUserPointer(instance)) return {};
 
     uintptr_t nameContainer = Read<uintptr_t>(instance + Offsets::Instance::NameContainer);
     if (!IsValidUserPointer(nameContainer)) return {};
 
-    return ReadRobloxStringLen(nameContainer + Offsets::Instance::Name, 256);
+    return ReadRobloxString(nameContainer + Offsets::Instance::Name, 256);
 }
 
 std::vector<uintptr_t> GetChildren(uintptr_t parent, size_t maxCount) {
