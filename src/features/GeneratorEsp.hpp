@@ -6,8 +6,7 @@
 #include <vector>
 
 #include "ui/Overlay.hpp"
-
-struct Vector3;
+#include "core/Types.hpp"
 
 bool WorldToScreen(uintptr_t workspace, const Vector3& world, OverlayVector2& screen);
 

@@ -1,8 +1,9 @@
 #include "GeneratorEsp.hpp"
 
 #include "core/Memory.hpp"
-#include "core/Offsets.hpp"
+#include "roblox/Offsets.hpp"
 #include "features/Visual.hpp"
+#include "roblox/Instance.hpp"
 
 #include <algorithm>
 #include <array>
@@ -42,10 +43,6 @@ struct CachedGeneratorWorldData {
     COLORREF color = RGB(46, 204, 113);
     bool completed = false;
 };
-
-inline bool IsValidUserPointer(uintptr_t ptr) {
-    return ptr >= 0x10000ULL && ptr < 0x7FFFFFFFFFFFULL;
-}
 
 inline bool IsValidVec3(const Vector3& v) {
     if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) {
@@ -106,67 +103,8 @@ bool LooksLikeGeneratorInstance(const std::string& name) {
            StartsWithIgnoreCase(name, "generator");
 }
 
-std::vector<uintptr_t> GetInstanceChildren(uintptr_t parent) {
-    std::vector<uintptr_t> result;
-    if (!IsValidUserPointer(parent)) {
-        return result;
-    }
-
-    uintptr_t children = Read<uintptr_t>(parent + Offsets::Instance::ChildrenStart);
-    if (!IsValidUserPointer(children)) {
-        return result;
-    }
-
-    uintptr_t begin = Read<uintptr_t>(children);
-    uintptr_t end = Read<uintptr_t>(children + Offsets::Instance::ChildrenEnd);
-    if (!IsValidUserPointer(begin) || !IsValidUserPointer(end) || end <= begin) {
-        return result;
-    }
-
-    size_t count = (end - begin) / 0x10;
-    if (count > 1024) {
-        count = 1024;
-    }
-
-    result.reserve(count);
-    for (size_t i = 0; i < count; ++i) {
-        uintptr_t child = Read<uintptr_t>(begin + i * 0x10);
-        if (IsValidUserPointer(child)) {
-            result.push_back(child);
-        }
-    }
-
-    return result;
-}
-
-std::string ReadInstanceNameSafe(uintptr_t instance) {
-    if (!IsValidUserPointer(instance)) {
-        return {};
-    }
-
-    uintptr_t nameContainer = Read<uintptr_t>(instance + Offsets::Instance::NameContainer);
-    if (!IsValidUserPointer(nameContainer)) {
-        return {};
-    }
-
-    uintptr_t stringAddress = nameContainer + Offsets::Instance::Name;
-    size_t length = Read<size_t>(stringAddress + Offsets::Misc::StringLength);
-    if (length == 0 || length > 128) {
-        return {};
-    }
-
-    if (length >= 16) {
-        stringAddress = Read<uintptr_t>(stringAddress);
-        if (!IsValidUserPointer(stringAddress)) {
-            return {};
-        }
-    }
-
-    return ReadString(stringAddress, length);
-}
-
 bool MatchesAttributeName(uintptr_t namePtr, const char* target) {
-    if (!IsValidUserPointer(namePtr) || !target) {
+    if (!RobloxInstance::IsValidUserPointer(namePtr) || !target) {
         return false;
     }
 
@@ -182,7 +120,7 @@ bool MatchesAttributeName(uintptr_t namePtr, const char* target) {
     size_t len = Read<size_t>(namePtr + Offsets::Misc::StringLength);
     if (len > 0 && len < sizeof(buf)) {
         uintptr_t strAddr = (len >= 16) ? Read<uintptr_t>(namePtr) : namePtr;
-        if (IsValidUserPointer(strAddr)) {
+        if (RobloxInstance::IsValidUserPointer(strAddr)) {
             char sbuf[32]{};
             if (ReadProcessMemory(hProc, reinterpret_cast<LPCVOID>(strAddr), sbuf, len, nullptr)) {
                 sbuf[len] = '\0';
@@ -194,23 +132,14 @@ bool MatchesAttributeName(uintptr_t namePtr, const char* target) {
     return false;
 }
 
-uintptr_t FindChildByName(const std::vector<uintptr_t>& children, const char* targetName) {
-    for (uintptr_t child : children) {
-        if (ReadInstanceNameSafe(child) == targetName) {
-            return child;
-        }
-    }
-    return 0;
-}
-
 bool TryGetValidPrimitive(uintptr_t part, uintptr_t& outPrim, Vector3& outPos) {
     outPrim = 0;
-    if (!IsValidUserPointer(part)) {
+    if (!RobloxInstance::IsValidUserPointer(part)) {
         return false;
     }
 
     uintptr_t prim = Read<uintptr_t>(part + Offsets::BasePart::Primitive);
-    if (!IsValidUserPointer(prim)) {
+    if (!RobloxInstance::IsValidUserPointer(prim)) {
         return false;
     }
 
@@ -225,17 +154,17 @@ bool TryGetValidPrimitive(uintptr_t part, uintptr_t& outPrim, Vector3& outPos) {
 }
 
 bool FindPrimaryGeneratorPosition(uintptr_t instance, Vector3& outPos, int depth = 0) {
-    if (!IsValidUserPointer(instance) || depth > 3) {
+    if (!RobloxInstance::IsValidUserPointer(instance) || depth > 3) {
         return false;
     }
 
     uintptr_t prim = 0;
     uintptr_t primaryPart = Read<uintptr_t>(instance + Offsets::Model::PrimaryPart);
-    if (IsValidUserPointer(primaryPart) && TryGetValidPrimitive(primaryPart, prim, outPos)) {
+    if (RobloxInstance::IsValidUserPointer(primaryPart) && TryGetValidPrimitive(primaryPart, prim, outPos)) {
         return true;
     }
 
-    const auto children = GetInstanceChildren(instance);
+    const auto children = RobloxInstance::GetChildren(instance);
     for (uintptr_t child : children) {
         if (TryGetValidPrimitive(child, prim, outPos)) {
             return true;
@@ -262,7 +191,7 @@ float NormalizeProgressPercent(float raw) {
 }
 
 bool TryReadRepairProgressAttribute(uintptr_t instance, float& outPercent) {
-    if (!IsValidUserPointer(instance)) {
+    if (!RobloxInstance::IsValidUserPointer(instance)) {
         return false;
     }
 
@@ -274,13 +203,13 @@ bool TryReadRepairProgressAttribute(uintptr_t instance, float& outPercent) {
     constexpr uintptr_t kAttributeValue = 0x18;
 
     uintptr_t component = Read<uintptr_t>(instance + kComponentsOffset);
-    if (!IsValidUserPointer(component)) {
+    if (!RobloxInstance::IsValidUserPointer(component)) {
         return false;
     }
 
     uintptr_t start = Read<uintptr_t>(component);
     uintptr_t end = Read<uintptr_t>(component + 0x8);
-    if (!IsValidUserPointer(start) || !IsValidUserPointer(end) || end <= start) {
+    if (!RobloxInstance::IsValidUserPointer(start) || !RobloxInstance::IsValidUserPointer(end) || end <= start) {
         return false;
     }
 
@@ -291,19 +220,19 @@ bool TryReadRepairProgressAttribute(uintptr_t instance, float& outPercent) {
 
     for (uintptr_t index = 0; index < componentBytes; index += kComponentSize) {
         uintptr_t entry = Read<uintptr_t>(start + index);
-        if (!IsValidUserPointer(entry)) {
+        if (!RobloxInstance::IsValidUserPointer(entry)) {
             continue;
         }
 
         uintptr_t listing = Read<uintptr_t>(entry + kAttributeList);
-        if (!IsValidUserPointer(listing)) {
+        if (!RobloxInstance::IsValidUserPointer(listing)) {
             continue;
         }
 
         for (size_t attrIdx = 0; attrIdx < 32; ++attrIdx) {
             uintptr_t attr = listing + attrIdx * kAttributeSize;
             uintptr_t namePtr = Read<uintptr_t>(attr + kAttributeKey);
-            if (!IsValidUserPointer(namePtr)) {
+            if (!RobloxInstance::IsValidUserPointer(namePtr)) {
                 break;
             }
 
@@ -387,13 +316,13 @@ float SmoothRepairProgress(uintptr_t genKey, const Vector3& worldPos, float rawP
 }
 
 bool TryGetLocalPlayerPosition(uintptr_t localPlayer, Vector3& outPos) {
-    if (!IsValidUserPointer(localPlayer)) {
+    if (!RobloxInstance::IsValidUserPointer(localPlayer)) {
         return false;
     }
 
     uintptr_t localChar = Read<uintptr_t>(localPlayer + Offsets::Player::ModelInstance);
-    const auto charChildren = GetInstanceChildren(localChar);
-    uintptr_t localHum = FindChildByName(charChildren, "Humanoid");
+    const auto charChildren = RobloxInstance::GetChildren(localChar);
+    uintptr_t localHum = RobloxInstance::FindChild(charChildren, "Humanoid");
     uintptr_t localRoot = localHum ? Read<uintptr_t>(localHum + Offsets::Humanoid::HumanoidRootPart) : 0;
     uintptr_t localPrim = 0;
     return TryGetValidPrimitive(localRoot, localPrim, outPos);
@@ -402,12 +331,12 @@ bool TryGetLocalPlayerPosition(uintptr_t localPlayer, Vector3& outPos) {
 void RefreshHeavyGeneratorCache(uintptr_t workspace, std::vector<CachedGeneratorWorldData>& outCached) {
     outCached.clear();
 
-    const auto wsChildren = GetInstanceChildren(workspace);
-    uintptr_t mapFolder = FindChildByName(wsChildren, "Map");
+    const auto wsChildren = RobloxInstance::GetChildren(workspace);
+    uintptr_t mapFolder = RobloxInstance::FindChild(wsChildren, "Map");
     if (!mapFolder) {
         for (uintptr_t child : wsChildren) {
-            const auto subChildren = GetInstanceChildren(child);
-            mapFolder = FindChildByName(subChildren, "Map");
+            const auto subChildren = RobloxInstance::GetChildren(child);
+            mapFolder = RobloxInstance::FindChild(subChildren, "Map");
             if (mapFolder) {
                 break;
             }
@@ -418,11 +347,11 @@ void RefreshHeavyGeneratorCache(uintptr_t workspace, std::vector<CachedGenerator
     }
 
     std::vector<uintptr_t> generatorInstances;
-    const auto mapChildren = GetInstanceChildren(mapFolder);
+    const auto mapChildren = RobloxInstance::GetChildren(mapFolder);
     for (uintptr_t child : mapChildren) {
-        std::string name = ReadInstanceNameSafe(child);
+        std::string name = RobloxInstance::GetName(child);
         if (IsValidGeneratorContainer(name)) {
-            const auto genChildren = GetInstanceChildren(child);
+            const auto genChildren = RobloxInstance::GetChildren(child);
             generatorInstances.insert(generatorInstances.end(), genChildren.begin(), genChildren.end());
         } else if (LooksLikeGeneratorInstance(name)) {
             generatorInstances.push_back(child);
@@ -465,7 +394,7 @@ void RefreshHeavyGeneratorCache(uintptr_t workspace, std::vector<CachedGenerator
 
 void CollectGeneratorEsp(uintptr_t workspace, uintptr_t localPlayer, std::vector<GeneratorEspItem>& outItems) {
     outItems.clear();
-    if (!IsValidUserPointer(workspace) || !IsValidUserPointer(localPlayer)) {
+    if (!RobloxInstance::IsValidUserPointer(workspace) || !RobloxInstance::IsValidUserPointer(localPlayer)) {
         return;
     }
 

@@ -1,8 +1,9 @@
 #include "features/Visual.hpp"
 
 #include "core/Memory.hpp"
-#include "core/Offsets.hpp"
+#include "roblox/Offsets.hpp"
 #include "ui/Overlay.hpp"
+#include "roblox/Instance.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,9 +11,6 @@
 #include <limits>
 #include <utility>
 #include <vector>
-
-std::string ReadName(uintptr_t instance);
-uintptr_t FindChild(uintptr_t parent, const char* name);
 
 namespace {
 
@@ -92,7 +90,7 @@ PartSample SamplePart(uintptr_t workspace, uintptr_t character, const char* name
     PartSample sample{};
     if (!character) return sample;
 
-    uintptr_t part = FindChild(character, name);
+    uintptr_t part = RobloxInstance::FindChild(character, name);
     if (!part) return sample;
 
     uintptr_t primitive = Read<uintptr_t>(part + Offsets::BasePart::Primitive);
@@ -332,49 +330,11 @@ bool WorldToScreen(uintptr_t workspace, const Vector3& world, OverlayVector2& sc
     return ProjectToOverlay(workspace, world, screen, onScreen) && onScreen;
 }
 
-std::string ReadName(uintptr_t instance) {
-    if (!instance) return {};
-    uintptr_t nameContainer = Read<uintptr_t>(instance + Offsets::Instance::NameContainer);
-    if (!nameContainer) return {};
-
-    uintptr_t stringAddress = nameContainer + Offsets::Instance::Name;
-    size_t length = Read<size_t>(stringAddress + 0x10);
-    if (length >= 16) stringAddress = Read<uintptr_t>(stringAddress);
-    if (length == 0 || length > 200) return {};
-    return ReadString(stringAddress, length);
-}
-
-uintptr_t FindChild(uintptr_t parent, const char* name) {
-    if (!parent) return 0;
-    uintptr_t children = Read<uintptr_t>(parent + Offsets::Instance::ChildrenStart);
-    if (!children) return 0;
-    uintptr_t begin = Read<uintptr_t>(children);
-    uintptr_t end = Read<uintptr_t>(children + 0x8);
-    for (uintptr_t item = begin; item < end; item += 0x10) {
-        uintptr_t child = Read<uintptr_t>(item);
-        if (child && ReadName(child) == name) return child;
-    }
-    return 0;
-}
-
 uintptr_t GetPrimitive(uintptr_t player) {
     uintptr_t character = Read<uintptr_t>(player + Offsets::Player::ModelInstance);
-    uintptr_t humanoid = FindChild(character, "Humanoid");
+    uintptr_t humanoid = RobloxInstance::FindChild(character, "Humanoid");
     uintptr_t rootPart = Read<uintptr_t>(humanoid + Offsets::Humanoid::HumanoidRootPart);
     return Read<uintptr_t>(rootPart + Offsets::BasePart::Primitive);
-}
-
-std::vector<uintptr_t> GetPlayers(uintptr_t players) {
-    std::vector<uintptr_t> result;
-    uintptr_t children = Read<uintptr_t>(players + Offsets::Instance::ChildrenStart);
-    if (!children) return result;
-    uintptr_t begin = Read<uintptr_t>(children);
-    uintptr_t end = Read<uintptr_t>(children + 0x8);
-    for (uintptr_t item = begin; item < end; item += 0x10) {
-        uintptr_t player = Read<uintptr_t>(item);
-        if (player) result.push_back(player);
-    }
-    return result;
 }
 
 uintptr_t GetNearestPlayer(uintptr_t players, uintptr_t localPlayer) {
@@ -387,11 +347,11 @@ uintptr_t GetNearestPlayer(uintptr_t players, uintptr_t localPlayer) {
     uintptr_t nearestPlayer = 0;
     float nearestDistance = std::numeric_limits<float>::max();
 
-    for (uintptr_t player : GetPlayers(players)) {
+    for (uintptr_t player : RobloxInstance::GetChildren(players)) {
         if (!player || player == localPlayer) continue;
 
         uintptr_t character = Read<uintptr_t>(player + Offsets::Player::ModelInstance);
-        uintptr_t humanoid = FindChild(character, "Humanoid");
+        uintptr_t humanoid = RobloxInstance::FindChild(character, "Humanoid");
         uintptr_t primitive = GetPrimitive(player);
         if (!humanoid || !primitive) continue;
 
@@ -426,7 +386,7 @@ void UpdateVisual(uintptr_t workspace, uintptr_t players, uintptr_t localPlayer)
     const bool drawSkeleton = IsOverlaySkeletonVisible();
     const bool drawArrow = IsOverlayArrowVisible();
 
-    for (uintptr_t player : GetPlayers(players)) {
+    for (uintptr_t player : RobloxInstance::GetChildren(players)) {
         if (!player || player == localPlayer) continue;
         uintptr_t primitive = GetPrimitive(player);
         if (!primitive) continue;
@@ -465,7 +425,7 @@ void UpdateVisual(uintptr_t workspace, uintptr_t players, uintptr_t localPlayer)
                 directionScreen);
         }
 
-        std::string name = ReadName(player);
+        std::string name = RobloxInstance::GetName(player);
         if (name.empty()) name = "Unknown";
 
         char label[256]{};

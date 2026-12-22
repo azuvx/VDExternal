@@ -8,11 +8,12 @@
 #include <string>
 
 #include "core/Memory.hpp"
-#include "core/Offsets.hpp"
+#include "roblox/Offsets.hpp"
 #include "ui/Overlay.hpp"
 #include "features/Visual.hpp"
 #include "features/GeneratorEsp.hpp"
 #include "ui/ToastNotification.hpp"
+#include "roblox/Instance.hpp"
 
 #pragma comment(lib, "winmm.lib")
 
@@ -44,19 +45,10 @@ bool BoxEspEnabled = true;
 bool ArrowEspEnabled = true;
 
 BOOL WINAPI ConsoleHandler(DWORD signal);
-string ReadRobloxStringLen(uintptr_t stringAddress, size_t capLimit = 256);
-string ReadRobloxString(uintptr_t stringAddress);
-string GetName(uintptr_t Instance);
-uintptr_t FindChild(uintptr_t parent, const string& target);
-uintptr_t FindDescendant(uintptr_t parent, const string& target, int depth = 4);
 bool RefreshPointers();
 void PressSpace();
 void CenterConsoleWindow();
 string GetRobloxVersion(DWORD pid);
-
-static bool IsLikelyUserPointer(uintptr_t addr) {
-    return addr >= 0x10000000000ULL && addr <= 0x7FFFFFFFFFFFULL;
-}
 
 void PrintMenu() {
     cout << "======================================================\n";
@@ -107,7 +99,7 @@ void ProcessTargetTracking() {
     uintptr_t character = Read<uintptr_t>(nearestPlayer + Offsets::Player::ModelInstance);
     if (!character) return;
 
-    uintptr_t nearestHumanoid = FindChild(character, "Humanoid");
+    uintptr_t nearestHumanoid = RobloxInstance::FindChild(character, "Humanoid");
     if (!nearestHumanoid) return;
 
     uintptr_t rootPart = Read<uintptr_t>(nearestHumanoid + Offsets::Humanoid::HumanoidRootPart);
@@ -165,10 +157,10 @@ int main() {
     cout << "DataModel: 0x" << hex << DataModel << dec << endl;
     cout << "Workspace: 0x" << hex << Workspace << dec << endl;
 
-    cout << "DataModel Name: " << GetName(DataModel) << endl;
-    cout << "Workspace Name: " << GetName(Workspace) << endl;
+    cout << "DataModel Name: " << RobloxInstance::GetName(DataModel) << endl;
+    cout << "Workspace Name: " << RobloxInstance::GetName(Workspace) << endl;
     cout << "======================================================\n";
-    cout << "LocalPlayer Name: " << GetName(LocalPlayer) << endl;
+    cout << "LocalPlayer Name: " << RobloxInstance::GetName(LocalPlayer) << endl;
 
     CreateOverlayWindow(GetModuleHandle(nullptr), pid);
     SetOverlayBoxVisible(BoxEspEnabled);
@@ -408,69 +400,6 @@ string GetRobloxVersion(DWORD pid) {
     return fullPath.substr(prevSlash + 1, lastSlash - prevSlash - 1);
 }
 
-string ReadRobloxStringLen(uintptr_t stringAddress, size_t capLimit) {
-    if (!IsLikelyUserPointer(stringAddress)) return "";
-
-    uint64_t rawLen = Read<uint64_t>(stringAddress + 0x10);
-    size_t length = static_cast<size_t>(rawLen & 0xFFFFFFFFULL);
-    if (length == 0 || length > capLimit) return "";
-
-    uintptr_t src = (length >= 16) ? Read<uintptr_t>(stringAddress) : stringAddress;
-    if (!IsLikelyUserPointer(src)) return "";
-
-    return ReadString(src, length);
-}
-
-string ReadRobloxString(uintptr_t stringAddress) {
-    return ReadRobloxStringLen(stringAddress, 256);
-}
-
-string GetName(uintptr_t Instance) {
-    if (!IsLikelyUserPointer(Instance)) return "";
-
-    uintptr_t NameContainer = Read<uintptr_t>(Instance + Offsets::Instance::NameContainer);
-    if (!IsLikelyUserPointer(NameContainer)) return "";
-
-    return ReadRobloxStringLen(NameContainer + Offsets::Instance::Name, 256);
-}
-
-uintptr_t FindChild(uintptr_t parent, const string& target) {
-    if (!parent) return 0;
-    uintptr_t childrenStart = Read<uintptr_t>(parent + Offsets::Instance::ChildrenStart);
-    if (!childrenStart) return 0;
-
-    uintptr_t begin = Read<uintptr_t>(childrenStart);
-    uintptr_t end = Read<uintptr_t>(childrenStart + Offsets::Instance::ChildrenEnd);
-
-    for (uintptr_t p = begin; p < end; p += Offsets::Instance::ChildrenStride) {
-        uintptr_t child = Read<uintptr_t>(p);
-        if (!child) continue;
-        if (GetName(child) == target) return child;
-    }
-
-    return 0;
-}
-
-uintptr_t FindDescendant(uintptr_t parent, const string& target, int depth) {
-    if (!parent || depth < 0) return 0;
-
-    uintptr_t childrenStart = Read<uintptr_t>(parent + Offsets::Instance::ChildrenStart);
-    if (!childrenStart) return 0;
-
-    uintptr_t begin = Read<uintptr_t>(childrenStart);
-    uintptr_t end = Read<uintptr_t>(childrenStart + Offsets::Instance::ChildrenEnd);
-    for (uintptr_t item = begin; item < end; item += Offsets::Instance::ChildrenStride) {
-        uintptr_t child = Read<uintptr_t>(item);
-        if (!child) continue;
-        if (GetName(child) == target) return child;
-
-        uintptr_t descendant = FindDescendant(child, target, depth - 1);
-        if (descendant) return descendant;
-    }
-
-    return 0;
-}
-
 bool RefreshPointers() {
     if (!Base || !hProc) return false;
 
@@ -481,17 +410,17 @@ bool RefreshPointers() {
     if (!dm) return false;
 
     uintptr_t ws = Read<uintptr_t>(dm + Offsets::DataModel::Workspace);
-    uintptr_t players = FindChild(dm, "Players");
+    uintptr_t players = RobloxInstance::FindChild(dm, "Players");
     uintptr_t localPlr = players ? Read<uintptr_t>(players + Offsets::Player::LocalPlayer) : 0;
 
     uintptr_t charModel = localPlr ? Read<uintptr_t>(localPlr + Offsets::Player::ModelInstance) : 0;
-    uintptr_t hum = charModel ? FindChild(charModel, "Humanoid") : 0;
+    uintptr_t hum = charModel ? RobloxInstance::FindChild(charModel, "Humanoid") : 0;
 
-    uintptr_t plrGui = localPlr ? FindChild(localPlr, "PlayerGui") : 0;
-    uintptr_t skillGui = plrGui ? FindChild(plrGui, "SkillCheckPromptGui") : 0;
-    uintptr_t checkFolder = skillGui ? FindChild(skillGui, "Check") : 0;
-    uintptr_t goalObj = checkFolder ? FindChild(checkFolder, "Goal") : 0;
-    uintptr_t lineObj = checkFolder ? FindChild(checkFolder, "Line") : 0;
+    uintptr_t plrGui = localPlr ? RobloxInstance::FindChild(localPlr, "PlayerGui") : 0;
+    uintptr_t skillGui = plrGui ? RobloxInstance::FindChild(plrGui, "SkillCheckPromptGui") : 0;
+    uintptr_t checkFolder = skillGui ? RobloxInstance::FindChild(skillGui, "Check") : 0;
+    uintptr_t goalObj = checkFolder ? RobloxInstance::FindChild(checkFolder, "Goal") : 0;
+    uintptr_t lineObj = checkFolder ? RobloxInstance::FindChild(checkFolder, "Line") : 0;
 
     FakeDataModel = fakeDm;
     DataModel = dm;
@@ -513,5 +442,5 @@ bool RefreshPointers() {
 if not exist build mkdir build
 if not exist bin mkdir bin
 windres assets/app.rc -O coff -o build/app_res.o
-g++ -Isrc src/main.cpp src/ui/Overlay.cpp src/ui/ToastNotification.cpp src/features/Visual.cpp src/features/GeneratorEsp.cpp build/app_res.o -o bin/VDExternal.exe -std=c++17 -lpsapi -lgdiplus -lgdi32 -luser32 -lmsimg32 -lwinmm -static -static-libgcc -static-libstdc++
+g++ -Isrc src/main.cpp src/ui/Overlay.cpp src/ui/ToastNotification.cpp src/features/Visual.cpp src/features/GeneratorEsp.cpp src/roblox/Instance.cpp build/app_res.o -o bin/VDExternal.exe -std=c++17 -lpsapi -lgdiplus -lgdi32 -luser32 -lmsimg32 -lwinmm -static -static-libgcc -static-libstdc++
 */

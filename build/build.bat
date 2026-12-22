@@ -20,7 +20,7 @@ if errorlevel 1 (
 )
 
 echo [2/2] Building bin\VDExternal.exe...
-set "SOURCES=src\main.cpp src\ui\Overlay.cpp src\ui\ToastNotification.cpp src\features\Visual.cpp src\features\GeneratorEsp.cpp"
+set "SOURCES=src\main.cpp src\ui\Overlay.cpp src\ui\ToastNotification.cpp src\features\Visual.cpp src\features\GeneratorEsp.cpp src/roblox/Instance.cpp"
 for %%F in (%SOURCES%) do (
     if not exist "%%F" (
         echo [ERROR] Missing source file: %%F
