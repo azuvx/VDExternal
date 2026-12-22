@@ -1,0 +1,8 @@
+cat << 'EOF' > .gitignore
+*.exe
+*.o
+*.zip
+temp.txt
+d
+.vscode/
+EOF
