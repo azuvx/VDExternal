@@ -1,8 +1,8 @@
-#include "Visual.hpp"
+#include "features/Visual.hpp"
 
-#include "Memory.hpp"
-#include "Offsets.hpp"
-#include "Overlay.hpp"
+#include "core/Memory.hpp"
+#include "core/Offsets.hpp"
+#include "ui/Overlay.hpp"
 
 #include <algorithm>
 #include <cmath>

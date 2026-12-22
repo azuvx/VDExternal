@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "Overlay.hpp"
+#include "ui/Overlay.hpp"
 
 struct Vector3;
 

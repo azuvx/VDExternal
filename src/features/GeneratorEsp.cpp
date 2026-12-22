@@ -1,8 +1,8 @@
 #include "GeneratorEsp.hpp"
 
-#include "Memory.hpp"
-#include "Offsets.hpp"
-#include "Visual.hpp"
+#include "core/Memory.hpp"
+#include "core/Offsets.hpp"
+#include "features/Visual.hpp"
 
 #include <algorithm>
 #include <array>

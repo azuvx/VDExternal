@@ -7,12 +7,12 @@
 #include <cmath>
 #include <string>
 
-#include "Memory.hpp"
-#include "Offsets.hpp"
-#include "Overlay.hpp"
-#include "Visual.hpp"
-#include "GeneratorEsp.hpp"
-#include "ToastNotification.hpp"
+#include "core/Memory.hpp"
+#include "core/Offsets.hpp"
+#include "ui/Overlay.hpp"
+#include "features/Visual.hpp"
+#include "features/GeneratorEsp.hpp"
+#include "ui/ToastNotification.hpp"
 
 #pragma comment(lib, "winmm.lib")
 
@@ -510,6 +510,8 @@ bool RefreshPointers() {
 }
 
 /* Build:
-windres app.rc -O coff -o app_res.o
-g++ main.cpp Overlay.cpp Visual.cpp GeneratorEsp.cpp ToastNotification.cpp app_res.o -o VDExternal.exe -std=c++17 -lpsapi -lgdiplus -lgdi32 -luser32 -lmsimg32 -lwinmm -static -static-libgcc -static-libstdc++
+if not exist build mkdir build
+if not exist bin mkdir bin
+windres assets/app.rc -O coff -o build/app_res.o
+g++ -Isrc src/main.cpp src/ui/Overlay.cpp src/ui/ToastNotification.cpp src/features/Visual.cpp src/features/GeneratorEsp.cpp build/app_res.o -o bin/VDExternal.exe -std=c++17 -lpsapi -lgdiplus -lgdi32 -luser32 -lmsimg32 -lwinmm -static -static-libgcc -static-libstdc++
 */

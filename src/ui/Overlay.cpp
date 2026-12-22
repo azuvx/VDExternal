@@ -1,5 +1,5 @@
-#include "Overlay.hpp"
-#include "GeneratorEsp.hpp"
+#include "ui/Overlay.hpp"
+#include "features/GeneratorEsp.hpp"
 
 #include <algorithm>
 #include <cmath>
