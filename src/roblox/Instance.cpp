@@ -9,7 +9,7 @@ bool IsValidUserPointer(uintptr_t addr) {
     return addr >= 0x10000ULL && addr <= 0x7FFFFFFFFFFFULL;
 }
 
-std::string ReadRobloxString(uintptr_t stringAddress, size_t capLimit = 256) {
+std::string ReadRobloxString(uintptr_t stringAddress, size_t capLimit) {
     if (!IsValidUserPointer(stringAddress)) return {};
 
     uint64_t rawLen = Read<uint64_t>(stringAddress + Offsets::Misc::StringLength);
