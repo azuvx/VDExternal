@@ -439,8 +439,6 @@ bool RefreshPointers() {
 }
 
 /* Build:
-if not exist build mkdir build
-if not exist bin mkdir bin
 windres assets/app.rc -O coff -o build/app_res.o
 g++ -Isrc src/main.cpp src/ui/Overlay.cpp src/ui/ToastNotification.cpp src/features/Visual.cpp src/features/GeneratorEsp.cpp src/roblox/Instance.cpp build/app_res.o -o bin/VDExternal.exe -std=c++17 -lpsapi -lgdiplus -lgdi32 -luser32 -lmsimg32 -lwinmm -static -static-libgcc -static-libstdc++
 */
