@@ -18,6 +18,10 @@ add_executable(VDExternal ${SOURCES})
 
 target_include_directories(VDExternal PRIVATE src)
 
+set_source_files_properties(assets/app.rc PROPERTIES
+    COMPILE_OPTIONS "-I${CMAKE_CURRENT_SOURCE_DIR}/assets"
+)
+
 if(MINGW)
     target_compile_options(VDExternal PRIVATE -O2)
     target_link_options(VDExternal PRIVATE

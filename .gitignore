@@ -1,8 +1,22 @@
 cat << 'EOF' > .gitignore
-*.exe
+# Build output & CMake artifacts
+build/
+bin/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+*.obj
 *.o
+*.exe
+*.dll
+*.a
+
+# Archives & scratch files
 *.zip
 temp.txt
 d
+
+# Editor / IDE
 .vscode/
 EOF
