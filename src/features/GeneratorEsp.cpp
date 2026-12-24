@@ -1,7 +1,8 @@
-#include "GeneratorEsp.hpp"
+#include "features/GeneratorEsp.hpp"
 
 #include "core/Memory.hpp"
 #include "roblox/Offsets.hpp"
+#include "roblox/Roblox.hpp"
 #include "features/Visual.hpp"
 #include "roblox/Instance.hpp"
 
@@ -316,16 +317,7 @@ float SmoothRepairProgress(uintptr_t genKey, const Vector3& worldPos, float rawP
 }
 
 bool TryGetLocalPlayerPosition(uintptr_t localPlayer, Vector3& outPos) {
-    if (!RobloxInstance::IsValidUserPointer(localPlayer)) {
-        return false;
-    }
-
-    uintptr_t localChar = Read<uintptr_t>(localPlayer + Offsets::Player::ModelInstance);
-    const auto charChildren = RobloxInstance::GetChildren(localChar);
-    uintptr_t localHum = RobloxInstance::FindChild(charChildren, "Humanoid");
-    uintptr_t localRoot = localHum ? Read<uintptr_t>(localHum + Offsets::Humanoid::HumanoidRootPart) : 0;
-    uintptr_t localPrim = 0;
-    return TryGetValidPrimitive(localRoot, localPrim, outPos);
+    return Roblox::GetPlayerPosition(localPlayer, outPos);
 }
 
 void RefreshHeavyGeneratorCache(uintptr_t workspace, std::vector<CachedGeneratorWorldData>& outCached) {
@@ -391,8 +383,9 @@ void RefreshHeavyGeneratorCache(uintptr_t workspace, std::vector<CachedGenerator
 
 } // namespace
 
+namespace Features::GeneratorEsp {
 
-void CollectGeneratorEsp(uintptr_t workspace, uintptr_t localPlayer, std::vector<GeneratorEspItem>& outItems) {
+void Collect(uintptr_t workspace, uintptr_t localPlayer, std::vector<GeneratorEspItem>& outItems) {
     outItems.clear();
     if (!RobloxInstance::IsValidUserPointer(workspace) || !RobloxInstance::IsValidUserPointer(localPlayer)) {
         return;
@@ -436,7 +429,7 @@ void CollectGeneratorEsp(uintptr_t workspace, uintptr_t localPlayer, std::vector
         float distance = std::sqrt(distSq);
         Vector3 abovePos{ entry.worldPos.x, entry.worldPos.y + 1.5f, entry.worldPos.z };
         OverlayVector2 screenPos{};
-        if (!WorldToScreen(workspace, abovePos, screenPos)) {
+        if (!Features::Visual::WorldToScreen(workspace, abovePos, screenPos)) {
             continue;
         }
 
@@ -456,3 +449,5 @@ void CollectGeneratorEsp(uintptr_t workspace, uintptr_t localPlayer, std::vector
         outItems.push_back(item);
     }
 }
+
+} // namespace Features::GeneratorEsp

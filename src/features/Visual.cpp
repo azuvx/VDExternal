@@ -2,6 +2,7 @@
 
 #include "core/Memory.hpp"
 #include "roblox/Offsets.hpp"
+#include "roblox/Roblox.hpp"
 #include "ui/Overlay.hpp"
 #include "roblox/Instance.hpp"
 
@@ -34,7 +35,7 @@ struct BoxBounds2D {
 };
 
 bool ProjectToOverlay(uintptr_t workspace, const Vector3& world, OverlayVector2& outScreen, bool& outOnScreen) {
-    uintptr_t camera = Read<uintptr_t>(workspace + Offsets::Workspace::CurrentCamera);
+    uintptr_t camera = Roblox::GetCurrentCamera(workspace);
     if (!camera) return false;
 
     OverlayVector2 viewport = Read<OverlayVector2>(camera + Offsets::Camera::ViewportSize);
@@ -96,7 +97,7 @@ PartSample SamplePart(uintptr_t workspace, uintptr_t character, const char* name
     uintptr_t primitive = Read<uintptr_t>(part + Offsets::BasePart::Primitive);
     if (!primitive) return sample;
 
-    sample.pos = Read<Vector3>(primitive + Offsets::Primitive::Position);
+    if (!Roblox::GetPosition(primitive, sample.pos)) return sample;
     sample.size = Read<Vector3>(primitive + Offsets::Primitive::Size);
     for (int i = 0; i < 9; ++i) {
         sample.rot[i] = Read<float>(primitive + Offsets::Primitive::Rotation + i * sizeof(float));
@@ -128,7 +129,7 @@ void PushSegmentSample(std::vector<OverlayBone>& bones,
 BoxBounds2D ComputeCharacterBounds(uintptr_t workspace, uintptr_t player,
                                    const Vector3& rootPos, int overlayWidth, int overlayHeight) {
     BoxBounds2D bounds{};
-    uintptr_t character = Read<uintptr_t>(player + Offsets::Player::ModelInstance);
+    uintptr_t character = Roblox::GetCharacter(player);
     if (!character) return bounds;
 
     float minX = std::numeric_limits<float>::max();
@@ -221,7 +222,7 @@ BoxBounds2D ComputeCharacterBounds(uintptr_t workspace, uintptr_t player,
 
 std::vector<OverlayBone> BuildSkeletonBones(uintptr_t workspace, uintptr_t player) {
     std::vector<OverlayBone> bones;
-    uintptr_t character = Read<uintptr_t>(player + Offsets::Player::ModelInstance);
+    uintptr_t character = Roblox::GetCharacter(player);
     if (!character) return bones;
 
     PartSample head = SamplePart(workspace, character, "Head");
@@ -325,54 +326,16 @@ std::vector<OverlayBone> BuildSkeletonBones(uintptr_t workspace, uintptr_t playe
 
 } // namespace
 
+namespace Features::Visual {
+
 bool WorldToScreen(uintptr_t workspace, const Vector3& world, OverlayVector2& screen) {
     bool onScreen = false;
     return ProjectToOverlay(workspace, world, screen, onScreen) && onScreen;
 }
 
-uintptr_t GetPrimitive(uintptr_t player) {
-    uintptr_t character = Read<uintptr_t>(player + Offsets::Player::ModelInstance);
-    uintptr_t humanoid = RobloxInstance::FindChild(character, "Humanoid");
-    uintptr_t rootPart = Read<uintptr_t>(humanoid + Offsets::Humanoid::HumanoidRootPart);
-    return Read<uintptr_t>(rootPart + Offsets::BasePart::Primitive);
-}
-
-uintptr_t GetNearestPlayer(uintptr_t players, uintptr_t localPlayer) {
-    if (!players || !localPlayer) return 0;
-
-    uintptr_t localPrimitive = GetPrimitive(localPlayer);
-    if (!localPrimitive) return 0;
-
-    Vector3 localPosition = Read<Vector3>(localPrimitive + Offsets::Primitive::Position);
-    uintptr_t nearestPlayer = 0;
-    float nearestDistance = std::numeric_limits<float>::max();
-
-    for (uintptr_t player : RobloxInstance::GetChildren(players)) {
-        if (!player || player == localPlayer) continue;
-
-        uintptr_t character = Read<uintptr_t>(player + Offsets::Player::ModelInstance);
-        uintptr_t humanoid = RobloxInstance::FindChild(character, "Humanoid");
-        uintptr_t primitive = GetPrimitive(player);
-        if (!humanoid || !primitive) continue;
-
-        Vector3 position = Read<Vector3>(primitive + Offsets::Primitive::Position);
-        float dx = position.x - localPosition.x;
-        float dy = position.y - localPosition.y;
-        float dz = position.z - localPosition.z;
-        float distance = dx * dx + dy * dy + dz * dz;
-
-        if (distance < nearestDistance) {
-            nearestDistance = distance;
-            nearestPlayer = player;
-        }
-    }
-
-    return nearestPlayer;
-}
-
-void UpdateVisual(uintptr_t workspace, uintptr_t players, uintptr_t localPlayer) {
+void Update(uintptr_t workspace, uintptr_t players, uintptr_t localPlayer) {
     std::vector<OverlayEntry> result;
-    uintptr_t localPrimitive = GetPrimitive(localPlayer);
+    uintptr_t localPrimitive = Roblox::GetPrimitive(localPlayer);
     int overlayWidth = 0;
     int overlayHeight = 0;
     if (!workspace || !localPrimitive || !players || !GetOverlayClientSize(overlayWidth, overlayHeight)) {
@@ -380,7 +343,11 @@ void UpdateVisual(uintptr_t workspace, uintptr_t players, uintptr_t localPlayer)
         return;
     }
 
-    Vector3 localPosition = Read<Vector3>(localPrimitive + Offsets::Primitive::Position);
+    Vector3 localPosition{};
+    if (!Roblox::GetPosition(localPrimitive, localPosition)) {
+        UpdateOverlay(result);
+        return;
+    }
 
     const bool drawBox = IsOverlayBoxVisible();
     const bool drawSkeleton = IsOverlaySkeletonVisible();
@@ -388,20 +355,20 @@ void UpdateVisual(uintptr_t workspace, uintptr_t players, uintptr_t localPlayer)
 
     for (uintptr_t player : RobloxInstance::GetChildren(players)) {
         if (!player || player == localPlayer) continue;
-        uintptr_t primitive = GetPrimitive(player);
+        uintptr_t primitive = Roblox::GetPrimitive(player);
         if (!primitive) continue;
 
-        Vector3 position = Read<Vector3>(primitive + Offsets::Primitive::Position);
+        Vector3 position{};
+        if (!Roblox::GetPosition(primitive, position)) continue;
+
         float dx = position.x - localPosition.x;
         float dy = position.y - localPosition.y;
         float dz = position.z - localPosition.z;
         float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
 
-        uintptr_t localTeam = Read<uintptr_t>(localPlayer + Offsets::Player::Team);
-        uintptr_t playerTeam = Read<uintptr_t>(player + Offsets::Player::Team);
-
+        uintptr_t playerTeam = Roblox::GetTeam(player);
         COLORREF color = (playerTeam == 0) ? RGB(255, 255, 255)
-                    : (playerTeam == localTeam) ? RGB(0, 255, 0)
+                    : Roblox::IsSameTeam(localPlayer, player) ? RGB(0, 255, 0)
                     : RGB(255, 0, 0);
 
         OverlayVector2 screen{};
@@ -459,3 +426,5 @@ void UpdateVisual(uintptr_t workspace, uintptr_t players, uintptr_t localPlayer)
     }
     UpdateOverlay(result);
 }
+
+} // namespace Features::Visual

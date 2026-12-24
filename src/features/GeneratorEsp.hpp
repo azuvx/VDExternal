@@ -8,8 +8,6 @@
 #include "ui/Overlay.hpp"
 #include "core/Types.hpp"
 
-bool WorldToScreen(uintptr_t workspace, const Vector3& world, OverlayVector2& screen);
-
 struct GeneratorEspItem {
     std::string label;
     OverlayVector2 screen{};
@@ -18,4 +16,8 @@ struct GeneratorEspItem {
     COLORREF color = RGB(46, 204, 113);
 };
 
-void CollectGeneratorEsp(uintptr_t workspace, uintptr_t localPlayer, std::vector<GeneratorEspItem>& outItems);
+namespace Features::GeneratorEsp {
+
+void Collect(uintptr_t workspace, uintptr_t localPlayer, std::vector<GeneratorEspItem>& outItems);
+
+} // namespace Features::GeneratorEsp
